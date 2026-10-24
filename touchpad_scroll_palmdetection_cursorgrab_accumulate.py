@@ -4,7 +4,8 @@ Copyright kaosko 2025. Licensed under GPL 3.0.
 
 One-Finger Touchpad Scroll for libinput/evdev
 See https://who-t.blogspot.com/2016/05/the-difference-between-uinput-and-evdev.html
-Transforms single-finger touchpad movements into scroll events.
+Transforms single-finger touchpad movements into vertical scroll events,
+and two-finger movements into horizontal scroll events.
 Scroll mode is always on while the script is running.
 """
 
@@ -20,6 +21,7 @@ class TouchpadScroll:
         self.last_y = None
         self.tracking_slot = None
         self.finger_count = 0
+        self.slot_x = {}  # Last X position per slot, for two-finger scrolling
         
         # Palm detection tracking
         self.palm_detected = False
@@ -135,13 +137,21 @@ class TouchpadScroll:
                         # Clear palm detection data for this slot
                         self.touch_pressure.pop(self.tracking_slot, None)
                         self.touch_major.pop(self.tracking_slot, None)
+                        self.slot_x.pop(self.tracking_slot, None)
                     if self.finger_count == 0:
                         self.last_x = None
                         self.last_y = None
                         self.palm_detected = False
+                    # Avoid a jump from stale positions when the finger count changes
+                    self.last_y = None
+                    self.scroll_accumulator_x = 0.0
+                    self.scroll_accumulator_y = 0.0
                 else:
                     # Finger placed
                     self.finger_count += 1
+                    self.last_y = None
+                    self.scroll_accumulator_x = 0.0
+                    self.scroll_accumulator_y = 0.0
             
             # Track pressure for palm detection
             elif event.code == ecodes.ABS_MT_PRESSURE:
@@ -159,7 +169,19 @@ class TouchpadScroll:
                     if event.value > self.palm_size_threshold:
                         self.palm_detected = True
             
-            # Only scroll with exactly one finger and no palm detected
+            # Two fingers: horizontal scroll only, averaging both fingers' movement
+            if event.code == ecodes.ABS_MT_POSITION_X and self.tracking_slot is not None:
+                prev_x = self.slot_x.get(self.tracking_slot)
+                self.slot_x[self.tracking_slot] = event.value
+                if prev_x is not None and self.finger_count == 2 and not self.palm_detected:
+                    self.scroll_accumulator_x += (event.value - prev_x) / 2 / self.scroll_sensitivity_x
+                    scroll_amount = int(self.scroll_accumulator_x)
+                    if scroll_amount != 0:
+                        self.uinput_scroll.write(ecodes.EV_REL, ecodes.REL_HWHEEL, scroll_amount)
+                        self.uinput_scroll.syn()
+                        self.scroll_accumulator_x -= scroll_amount
+            
+            # Only scroll vertically with exactly one finger and no palm detected
             if self.finger_count == 1 and not self.palm_detected:
                 current_x = None
                 current_y = None
@@ -211,6 +233,13 @@ class TouchpadScroll:
         
         # When in scroll mode and device is grabbed, pass non-scroll events
         # to virtual touchpad for clicks and multi-finger gestures
+        two_finger_scroll = self.finger_count == 2 and not self.palm_detected
+        if two_finger_scroll and not (event.type == ecodes.EV_KEY and event.code in (
+            ecodes.BTN_LEFT, ecodes.BTN_RIGHT, ecodes.BTN_MIDDLE
+        )):
+            # Hide two-finger motion from libinput so it can't scroll vertically
+            return event
+        
         if self.uinput_touchpad and (self.finger_count != 1 or self.palm_detected):
             # Pass through events that aren't single-finger movement
             if not (event.type == ecodes.EV_ABS and event.code in [
