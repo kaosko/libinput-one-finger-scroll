@@ -7,7 +7,9 @@ I've been a Fedora and a Thinkpad user for more than a decade. I bit my lip whil
 
 ## Installation & usage
 
-You can run the committed python script with `sudo python3 touchpad_scroll_palmdetection_cursorgrab_accumulate.py` (you must run with sudo). Scrolling is active as long as it runs. Test it & tweak as needed but I have already added a reasonable palm detection, cursor grab (to stop the cursor from moving when I'm scrolling) and accumulating movements to make slow scrolling smooth. When you are happy with your experience, install the script as a service. Then, copy the script to /usr/local/bin/ and create a systemd service with: `sudo vi /etc/systemd/system/touchpad-scroll.service`. Add the following contents to it:
+You can run the committed python script with `sudo python3 touchpad_scroll_palmdetection_cursorgrab_accumulate.py` (you must run with sudo). Scrolling is handled by the script as long as it is running. I've added a reasonable palm detection, cursor grab (to stop the cursor from moving when I'm scrolling) and accumulating movements to make slow scrolling smooth. Also, you can scroll horizontally with two fingers. 
+
+To install the script as a service, copy the script to /usr/local/bin/ and create a systemd service with: `sudo vi /etc/systemd/system/touchpad-scroll.service`. Then, add the following contents to it:
 
 ```
 [Unit]
@@ -23,4 +25,4 @@ WantedBy=multi-user.target
 ```
 And enable with `sudo systemctl enable --now touchpad-scroll.service`.
 
-No guarantees that it'll work in other environments, but as long as you are after one finger scrolling and on Wayland, I don't see how it'd matter whether you are on Debian, Arch or Red Hat based distro. 
+I have not tested in other environments, but if you are on Wayland, I don't see how it'd matter whether you are on Debian, Arch or Red Hat based distro. 
