@@ -7,7 +7,7 @@ I've been a Fedora and a Thinkpad user for more than a decade. I bit my lip whil
 
 ## Installation & usage
 
-You can run the committed python script with `sudo python3 touchpad_scroll_palmdetection_cursorgrab_accumulate.py` (you must run with sudo). Press F9 to activate. Test it & tweak as needed but I have already added a reasonable palm detection, cursor grab (to stop the cursor from moving when I'm scrolling) and accumulating movements to make slow scrolling smooth. When you are happy with your experience, install the script as a service. Then, copy the script to /usr/local/bin/ and create a systemd service with: `sudo vi /etc/systemd/system/touchpad-scroll.service`. Add the following contents to it:
+You can run the committed python script with `sudo python3 touchpad_scroll_palmdetection_cursorgrab_accumulate.py` (you must run with sudo). Scrolling is active as long as it runs. Test it & tweak as needed but I have already added a reasonable palm detection, cursor grab (to stop the cursor from moving when I'm scrolling) and accumulating movements to make slow scrolling smooth. When you are happy with your experience, install the script as a service. Then, copy the script to /usr/local/bin/ and create a systemd service with: `sudo vi /etc/systemd/system/touchpad-scroll.service`. Add the following contents to it:
 
 ```
 [Unit]

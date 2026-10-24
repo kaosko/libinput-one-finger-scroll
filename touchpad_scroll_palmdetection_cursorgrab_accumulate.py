@@ -5,19 +5,17 @@ Copyright kaosko 2025. Licensed under GPL 3.0.
 One-Finger Touchpad Scroll for libinput/evdev
 See https://who-t.blogspot.com/2016/05/the-difference-between-uinput-and-evdev.html
 Transforms single-finger touchpad movements into scroll events.
-Press F9 to toggle scroll mode on/off.
+Scroll mode is always on while the script is running.
 """
 
 import evdev
 from evdev import InputDevice, UInput, ecodes, AbsInfo
 import sys
 import signal
-import threading
 
 class TouchpadScroll:
     def __init__(self, device_path):
         self.device = InputDevice(device_path)
-        self.scroll_mode = False
         self.last_x = None
         self.last_y = None
         self.tracking_slot = None
@@ -46,12 +44,13 @@ class TouchpadScroll:
         self.palm_pressure_threshold = 50  # Adjust based on your touchpad
         self.palm_size_threshold = 1200     # Adjust based on your touchpad
         
-        # Create virtual keyboard for toggle detection (F9)
         self.setup_virtual_devices()
         
+        # Grab the device so libinput doesn't move the cursor
+        self.device.grab()
+        
         print(f"Monitoring touchpad: {self.device.name}")
-        print("Press F9 to toggle scroll mode")
-        print(f"Scroll mode: {'ON' if self.scroll_mode else 'OFF'}")
+        print("Scroll mode: ON")
         print(f"Touchpad dimensions: {self.max_x}x{self.max_y}")
         print(f"Palm detection enabled (pressure and edge-based)")
         
@@ -120,68 +119,8 @@ class TouchpadScroll:
             print("Cursor will still move during scrolling")
             self.uinput_touchpad = None
         
-    def toggle_scroll_mode(self):
-        """Toggle scroll mode on/off"""
-        self.scroll_mode = not self.scroll_mode
-        
-        if self.scroll_mode:
-            # Grab the device to prevent libinput from seeing events
-            try:
-                self.device.grab()
-                print(f"\n{'='*50}")
-                print(f"Scroll mode: ON - Touchpad now scrolls!")
-                print(f"Cursor movement suppressed by device grab")
-                print(f"{'='*50}\n")
-            except Exception as e:
-                print(f"Warning: Could not grab device: {e}")
-                print("Cursor may still move during scrolling")
-        else:
-            # Ungrab to restore normal operation
-            try:
-                self.device.ungrab()
-                print(f"\n{'='*50}")
-                print(f"Scroll mode: OFF - Normal touchpad mode")
-                print(f"{'='*50}\n")
-            except Exception as e:
-                print(f"Warning: Could not ungrab device: {e}")
-        
-        # Reset tracking when toggling
-        self.last_x = None
-        self.last_y = None
-        self.finger_count = 0
-        self.palm_detected = False
-        self.scroll_accumulator_x = 0.0
-        self.scroll_accumulator_y = 0.0
-        
-    def listen_for_toggle(self):
-        """Listen for F9 key press in a separate thread"""
-        try:
-            # Try to find keyboard device
-            devices = [InputDevice(path) for path in evdev.list_devices()]
-            keyboard = None
-            
-            for device in devices:
-                caps = device.capabilities().get(ecodes.EV_KEY, [])
-                # Look for a device that has F9 key
-                if ecodes.KEY_F9 in caps:
-                    keyboard = device
-                    break
-            
-            if not keyboard:
-                print("Warning: Could not find keyboard for F9 toggle. Run manually with toggle.")
-                return
-                
-            print(f"Listening for F9 on: {keyboard.name}")
-            
-            for event in keyboard.read_loop():
-                if event.type == ecodes.EV_KEY and event.code == ecodes.KEY_F9 and event.value == 1:
-                    self.toggle_scroll_mode()
-                    
-        except Exception as e:
-            print(f"Toggle listener error: {e}")
-    
     def process_event(self, event):
-        """Process touchpad events and convert to scroll when in scroll mode"""
+        """Process touchpad events and convert them to scroll"""
         
         # Track finger count and palm detection
         if event.type == ecodes.EV_ABS:
@@ -220,8 +159,8 @@ class TouchpadScroll:
                     if event.value > self.palm_size_threshold:
                         self.palm_detected = True
             
-            # Only scroll if in scroll mode, exactly one finger, and no palm detected
-            if self.scroll_mode and self.finger_count == 1 and not self.palm_detected:
+            # Only scroll with exactly one finger and no palm detected
+            if self.finger_count == 1 and not self.palm_detected:
                 current_x = None
                 current_y = None
                 
@@ -272,7 +211,7 @@ class TouchpadScroll:
         
         # When in scroll mode and device is grabbed, pass non-scroll events
         # to virtual touchpad for clicks and multi-finger gestures
-        if self.scroll_mode and self.uinput_touchpad and (self.finger_count != 1 or self.palm_detected):
+        if self.uinput_touchpad and (self.finger_count != 1 or self.palm_detected):
             # Pass through events that aren't single-finger movement
             if not (event.type == ecodes.EV_ABS and event.code in [
                 ecodes.ABS_X, ecodes.ABS_Y, 
@@ -288,12 +227,7 @@ class TouchpadScroll:
     
     def run(self):
         """Main loop"""
-        # Start toggle listener in background
-        toggle_thread = threading.Thread(target=self.listen_for_toggle, daemon=True)
-        toggle_thread.start()
-        
         try:
-            # Grab the device to prevent default handling when in scroll mode
             for event in self.device.read_loop():
                 processed = self.process_event(event)
                 
